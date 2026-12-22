@@ -77,7 +77,7 @@ input.t.err{border:2px solid #B3261E}
       </div>
       <div class="nav"><button class="bprev" id="prev">← Назад</button><button class="bnext" id="next">Далее →</button></div>
       <div class="why"><div style="font-weight:600;color:#141414;margin-bottom:6px">Зачем форма и клиенту, и не клиенту</div>
-      Сейчас 1С Forester не получает данные клиента из приложения, поэтому сотрудники вносят их вручную, а клиенты ждут подключения. С формой все 5 полей (компания, ИНН, ФИО, телефон, торговая точка и адрес) приходят в 1С сразу; заявки тех, у кого нет договора, попадают в админку StockX. Клиент, который уже подключён, формы не видит и сразу попадает в раздел.</div>
+      Сейчас 1С Forester не получает данные клиента из приложения, поэтому сотрудники вносят их вручную, а клиенты ждут подключения. С формой все 5 полей (компания, ИНН, ФИО, телефон, торговая точка и адрес) сохраняются в StockX, и 1С сама забирает их по расписанию: нашла клиента — подключает, не нашла — заявка остаётся в админке StockX для менеджера Forester. Клиент, который уже подключён, формы не видит и сразу попадает в раздел.</div>
     </div>
   </div>
 </div>
@@ -89,13 +89,13 @@ const common=[
 const F={client:common.concat([
 {p:'check',title:'Проверка в списке Forester',sees:'Короткая загрузка «Проверяем данные…».',sys:'StockX ищет ИНН в списке клиентов, который присылает 1С. Клиента там пока нет: раньше его вносили бы вручную.',who:'StockX'},
 {p:'form',title:'Форма: 5 полей',sees:'Компания, ИНН, ФИО и телефон уже заполнены и не редактируются. Клиент вводит только торговую точку и адрес.',sys:'Ничего вручную вводить не нужно ни клиенту, ни сотрудникам Forester.',who:'StockX'},
-{p:'send',title:'Отправка в 1С',sees:'«Отправляем заявку…»',sys:'Все 5 полей уходят в 1С Forester. 1С находит договор по ИНН, записывает данные, ставит признак выгрузки и отправляет клиента и его накладные в приложение.',who:'StockX → 1С Forester'},
-{p:'lk',title:'Клиент подключён',sees:'Главная раздела: свои накладные и бонусы. Сообщение «Договор найден — вы подключены».',sys:'Подключение прошло за минуту, без звонков и ручного ввода. При следующих входах клиент сразу попадает сюда.',who:'1С Forester → StockX'}]),
+{p:'sent',title:'Заявка принята',sees:'«Заявка принята. Проверяем данные в Forester — доступ откроется после проверки» и телефон Forester.',sys:'Заявка со всеми 5 полями сохраняется в StockX. 1С не принимает входящие запросы, поэтому сама по расписанию забирает новые заявки из StockX.',who:'StockX'},
+{p:'lk',title:'Клиент подключён',sees:'При следующем входе — главная раздела: свои накладные и бонусы.',sys:'1С забрала заявку, нашла клиента по ИНН в своей базе, поставила признак выгрузки и отправила клиента и его накладные в приложение. Без звонков и ручного ввода.',who:'1С Forester → StockX'}]),
 fresh:common.concat([
 {p:'check',title:'Проверка в списке Forester',sees:'Короткая загрузка «Проверяем данные…».',sys:'StockX ищет ИНН в списке клиентов, который присылает 1С. Его там нет: он ещё не клиент Forester.',who:'StockX'},
 {p:'form',title:'Форма: 5 полей',sees:'Та же форма: компания, ИНН, ФИО, телефон заполнены, клиент вводит торговую точку и адрес.',sys:'Одна форма для всех: клиенту не нужно знать, есть ли у него договор.',who:'StockX'},
-{p:'send',title:'Отправка в 1С',sees:'«Отправляем заявку…»',sys:'Все 5 полей уходят в 1С Forester. Договора нет — 1С ничего не создаёт, а заявка со всеми данными сохраняется в админке StockX.',who:'StockX → 1С Forester'},
-{p:'sent',title:'Заявка отправлена',sees:'«Заявка на подключение отправлена. Менеджер Forester свяжется с вами» и телефон Forester.',sys:'Менеджер Forester видит готовую заявку в админке, связывается, подписывает договор и заводит клиента в 1С. При следующем входе клиент сразу видит свои накладные.',who:'StockX (админка) → менеджер Forester'}])};
+{p:'sent',title:'Заявка принята',sees:'Тот же экран «Заявка принята. Проверяем данные в Forester» и телефон Forester.',sys:'Заявка со всеми 5 полями сохраняется в StockX. 1С по расписанию забирает её вместе с остальными.',who:'StockX'},
+{p:'sent',title:'Клиента нет в 1С — заявка в админке',sees:'При следующем входе — снова «Заявка принята», новой формы нет.',sys:'1С не нашла клиента по ИНН и ничего не сделала. Заявка осталась в админке StockX: менеджер Forester видит её, связывается, подписывает договор и заводит клиента в 1С. После следующего запроса 1С клиент подключится.',who:'StockX (админка) → менеджер Forester'}])};
 let path='client',step=0,timer=null,point='',addr='',tried=false;
 const $=id=>document.getElementById(id);
 const list=()=>F[path];
@@ -130,11 +130,11 @@ function screen(p){
  <label class="f">Адрес доставки<input class="t ${ae?'err':''}" id="ad" value="${esc(addr)}" placeholder="Город, улица, дом"></label>${ae?'<div class="em">Укажите адрес</div>':''}</div>
  <div class="foot"><button class="btn" data-a="submit">Отправить</button></div>`;}
  if(p==='lk')return `<div class="bar"><button data-a="home" style="height:44px;border:0;background:none;cursor:pointer;font-size:14px;color:#D1006E;padding:0">‹ Вернуться в O!Business</button></div>
- <div class="scroll" style="gap:12px"><h2 style="margin:0;font-size:22px">Главная ЛК</h2><div style="background:#E3F4E8;color:#14532D;border-radius:12px;padding:12px 14px;font-size:14px">Договор найден в 1С Forester — вы подключены</div>
+ <div class="scroll" style="gap:12px"><h2 style="margin:0;font-size:22px">Главная ЛК</h2><div style="background:#E3F4E8;color:#14532D;border-radius:12px;padding:12px 14px;font-size:14px">Проверка пройдена — вы подключены к Forester</div>
  <div class="wc" style="display:flex;justify-content:space-between"><span>Бонусы</span><b>[СУММА] Б</b></div><b>Накладные</b>
  <div class="wc" style="display:flex;justify-content:space-between;font-size:14px"><span>[№ НАКЛАДНОЙ]</span><b>[СУММА] с</b></div><div class="wc" style="display:flex;justify-content:space-between;font-size:14px"><span>[№ НАКЛАДНОЙ]</span><b>[СУММА] с</b></div>
  <div style="font-size:13px;color:#55555C">Экран ЛК уже существует — показан условно</div></div>`;
- if(p==='sent')return `<div class="center"><div style="width:72px;height:72px;border-radius:50%;background:#E3F4E8;display:flex;align-items:center;justify-content:center;font-size:34px;color:#1E7B3C">✓</div><h2 style="margin:0;font-size:22px">Заявка на подключение отправлена</h2><p style="margin:0;font-size:15px;line-height:1.45;color:#3A3A40">Менеджер Forester свяжется с вами для подписания договора. После этого здесь появятся ваши накладные.</p><b style="color:#D1006E">[ТЕЛЕФОН FORESTER]</b></div>
+ if(p==='sent')return `<div class="center"><div style="width:72px;height:72px;border-radius:50%;background:#E3F4E8;display:flex;align-items:center;justify-content:center;font-size:34px;color:#1E7B3C">✓</div><h2 style="margin:0;font-size:22px">Заявка принята</h2><p style="margin:0;font-size:15px;line-height:1.45;color:#3A3A40">Проверяем данные в Forester — доступ откроется после проверки. Если договора ещё нет, менеджер Forester свяжется с вами.</p><b style="color:#D1006E">[ТЕЛЕФОН FORESTER]</b></div>
  <div class="foot" style="border:0"><button class="btn gray" data-a="home">Вернуться в O!Business</button></div>`;
 }
 function render(){
@@ -153,7 +153,7 @@ $('phone').addEventListener('click',e=>{const t=e.target.closest('[data-a]');if(
  if(a==='banner')goKey('intro0');
  if(a==='home'){point='';addr='';tried=false;goKey('home');}
  if(a==='cont')goKey('check');
- if(a==='submit'){if(!point.trim()||!addr.trim()){tried=true;render();return;}goKey('send');}});
+ if(a==='submit'){if(!point.trim()||!addr.trim()){tried=true;render();return;}goKey('sent');}});
 $('phone').addEventListener('change',e=>{if(e.target.dataset.a==='agree')goKey(e.target.checked?'intro1':'intro0');});
 render();
 </script>
